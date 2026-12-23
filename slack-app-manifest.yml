@@ -1,0 +1,30 @@
+# Paste into api.slack.com/apps → Create New App → From an app manifest (pick your workspace).
+# Replace YOUR-SITE with the site's address. If the host puts a login in front of the site (e.g. Vercel
+# Deployment Protection), add its bypass secret to the URL in Slack's settings only, never in this file.
+# The name must match BOT_NAME in lib/config.ts.
+display_information:
+  name: Team Calendar
+  description: Sends @-mentioned ideas to the team calendar's Ideas board.
+  background_color: "#141210"
+features:
+  bot_user:
+    display_name: Team Calendar
+    always_online: true
+oauth_config:
+  scopes:
+    bot:
+      - app_mentions:read   # hear "@Team Calendar …"
+      - chat:write          # reply in the thread
+      - users:read          # the poster's name on the card
+      - channels:read       # the channel's name on the card
+      - groups:read         # same, for private channels
+      - channels:history    # read the thread when someone tags the bot in a reply
+      - groups:history      # same, for private channels
+settings:
+  event_subscriptions:
+    request_url: https://YOUR-SITE/api/slack
+    bot_events:
+      - app_mention
+  org_deploy_enabled: false
+  socket_mode_enabled: false
+  token_rotation_enabled: false
