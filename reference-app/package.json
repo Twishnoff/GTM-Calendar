@@ -6,6 +6,8 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
+    "dev:pages": "NEXT_PUBLIC_HOSTING=pages next dev",
+    "build:pages": "NEXT_PUBLIC_HOSTING=pages next build",
     "test": "node --test --experimental-strip-types lib/*.test.ts"
   },
   "dependencies": {

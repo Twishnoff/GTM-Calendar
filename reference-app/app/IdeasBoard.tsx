@@ -1,16 +1,18 @@
 "use client";
 import { useState } from "react";
-import { BOT_NAME } from "@/lib/config";
+import { BOT_NAME, STATIC_SITE } from "@/lib/config";
 import { type Idea, type Tier, TIERS, isTier, parseDate, typeColor } from "@/lib/events";
 
 const byOrder = (a: Idea, b: Idea) => (a.order ?? 0) - (b.order ?? 0) || String(a.created ?? "").localeCompare(String(b.created ?? ""));
 const short = (s: string) => parseDate(s).toLocaleDateString("en-US", { month: "short", day: "numeric" });
 
 /** High / Medium / Low priority and To be sorted, top to bottom. Cards drag between them; a click opens the idea. */
-export default function IdeasBoard({ ideas, onOpen, onMove }: {
+export default function IdeasBoard({ ideas, onOpen, onMove, canEdit = true }: {
   ideas: Idea[];
   onOpen: (id: string) => void;
   onMove: (id: string, tier: Tier, order: number) => void;
+  /** False for someone who's only looking (GitHub Pages, not signed in): cards open but don't drag. */
+  canEdit?: boolean;
 }) {
   const [dragId, setDragId] = useState<string | null>(null);
   const [over, setOver] = useState<Tier | null>(null);
@@ -51,7 +53,7 @@ export default function IdeasBoard({ ideas, onOpen, onMove }: {
               </div>
               <div className="cards">
                 {list.length ? list.map((i) => (
-                  <article key={i.id} data-id={i.id} className={"card" + (dragId === i.id ? " dragging" : "")} draggable tabIndex={0} role="button"
+                  <article key={i.id} data-id={i.id} className={"card" + (dragId === i.id ? " dragging" : "")} draggable={canEdit} tabIndex={0} role="button"
                     aria-label={`${i.title}, ${i.type}. Open to edit.`}
                     onDragStart={(e) => { setDragId(i.id); e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", i.id); }}
                     onDragEnd={() => { setDragId(null); setOver(null); }}
@@ -74,7 +76,8 @@ export default function IdeasBoard({ ideas, onOpen, onMove }: {
           );
         })}
       </div>
-      <p className="note">Ideas from Slack: mention @{BOT_NAME} in a channel the bot is in and the message lands in To be sorted. Say "add this as context for…" to add to a card that's already here.</p>
+      {/* The chat bot needs a server, so a static site (GitHub Pages) doesn't have one. */}
+      {!STATIC_SITE && <p className="note">Ideas from Slack: mention @{BOT_NAME} in a channel the bot is in and the message lands in To be sorted. Say "add this as context for…" to add to a card that's already here.</p>}
     </>
   );
 }

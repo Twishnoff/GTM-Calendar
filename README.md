@@ -1,55 +1,44 @@
-# Team calendar (reference app)
+# Team calendar starter kit
 
-A shared month-view calendar for a team's planned activities, with an Ideas board and an optional Slack bot that turns @-mentions into idea cards. Next.js 16 (App Router), React 19, TypeScript, no UI library and no database server.
+A template for building a shared **activity calendar** with an **Ideas board** and an optional **chat bot** that turns @-mentions into idea cards, for any company and its own tools.
 
-Company and team specifics live in **`lib/config.ts`** (app name, brand line, bot name, company description for the AI, what counts as an idea) and **`TYPES` in `lib/events.ts`** (activity types and colors). Everything else is configured with environment variables (`.env.example`).
+![Calendar](screenshots/1-calendar-month.png)
 
-## What it does
+## What's in the folder
 
-- **Calendar:** one month at a time. Click an empty spot in a day to add an activity (title, description, link, type, start and end date, optional repeat). Click an activity to see its type, name, description and link; **Edit** opens every field and only **Save** stores changes. Drag a bar to another day (start and end move together; hold it over ‹ › to change month). Back-to-back days show as one bar; repeating activities show only on the days they run (↻).
-- **Repeats:** every day, weekdays, chosen days of the week every 1–4 weeks, or monthly on the same date, inside the activity's date range.
-- **Ideas board** (`/#ideas`): undated cards in High / Medium / Low priority and To be sorted, top to bottom. Drag between tiers (or set Priority in the form on a phone). An idea with a start date moves onto the calendar; clearing an activity's start date moves it back to To be sorted. A title is always required.
-- **Slack bot** (optional): `@Team Calendar <idea>` in a channel makes a card in To be sorted (AI guesses title, type and any exact date; the message is the description, with a link to the post). Tagged in a thread reply, it reads the whole thread and makes one card per distinct in-scope idea, or says it found none. "Add this as context for the X idea" appends to an existing card. Without the AI it falls back to keyword rules.
+| | |
+|---|---|
+| `BUILD_PROMPT.md` | **Start here.** The instructions to give your AI coding assistant. It asks you about your company and tools, then builds and tests the app. |
+| `SPEC.md` | Exactly how every screen and feature behaves: the source of truth for the build. |
+| `ADAPTERS.md` | How to swap the default tools (GitHub storage, Google sign-in, Slack, Vercel) for others (Postgres, Microsoft Entra, Teams, Netlify…). |
+| `reference-app/` | A complete working version (Next.js + TypeScript) with sample branding ("Acme"). Company specifics are all in `reference-app/lib/config.ts` and `TYPES` in `reference-app/lib/events.ts`. It has 32 unit tests (`npm test`). |
+| `.github/workflows/pages.yml` | Publishes `reference-app/` on GitHub Pages. |
+| `screenshots/` | What the finished app looks like: month view, activity details, edit form, type picker, Ideas board, phone. |
 
-## Storage
+## Host it on GitHub Pages today
 
-A GitHub repo is the database: `DATA_DIR/events.json` and `DATA_DIR/ideas.json` on `GITHUB_BRANCH` of `GITHUB_REPO`. Every save is a commit naming who made it, so history and undo come free. Data commits carry `[skip ci]`. The page polls every minute for teammates' changes. To use a real database instead, replace `lib/github.ts` + `lib/store.ts` (see ../ADAPTERS.md); nothing else touches storage.
+The reference app runs as a static site on GitHub Pages: no server, no secrets, no other accounts.
 
-## Deploy on Vercel
+1. Repo **Settings → Pages → Source: GitHub Actions**.
+2. Push to `main` (or run the **Deploy to GitHub Pages** workflow from the Actions tab). The site appears at `https://OWNER.github.io/REPO/`.
+3. Anyone with the link can view. To edit, click **Sign in to edit** and paste a GitHub token that can write to this repo.
 
-1. **Data repo + token.** Create (or pick) a repo for the data. github.com → Settings → Developer settings → Fine-grained tokens → Generate: only that repo, **Contents: Read and write**. If your GitHub organization requires approval for fine-grained tokens, an org owner must approve it before saves work (until then GitHub answers 404).
-2. **Vercel project.** Import the repo that holds this code; set **Root Directory** to this folder.
-3. **Environment variables** (Production): `CAL_GITHUB_TOKEN`, `GITHUB_REPO`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_HOSTED_DOMAIN`, `SESSION_SECRET` (`openssl rand -hex 32`). Optional: `GITHUB_BRANCH`, `DATA_DIR`, Slack and AI variables below.
-4. Deploy, then redeploy after any variable change (Vercel reads them at deploy time). `vercel.json` skips builds for commits that don't touch this folder, but always builds a redeploy of the same commit.
+Details, and what differs from a server host (public calendar, GitHub sign-in instead of Google, no Slack bot): `reference-app/README.md`. The same code still deploys to Vercel or any other Next.js host when you want Google sign-in and the bot.
 
-Note: on Vercel, adding Production variables and Deployment Protection bypass secrets needs a team role above Developer (Member or Owner).
+## How to use it
 
-## Google sign-in
+1. Open your AI coding assistant (Claude Code, Cursor, ChatGPT with code, …) in an empty project folder and add this whole folder to it.
+2. Tell it: **"Follow BUILD_PROMPT.md."** It will ask about your company name, activity types and colors, who signs in and how, where data is stored, which chat tool you use, your AI provider and your hosting.
+3. Answer, let it build, and follow the setup steps it writes into the README (creating tokens and apps, and pasting secrets into your host's settings). Those steps need a person with the right access, so the assistant can't do them for you.
 
-Only accounts in `GOOGLE_HOSTED_DOMAIN`'s Google Workspace get in; their Google name labels each change. A login lasts 7 days. To sign everyone out, change `SESSION_SECRET` and redeploy.
+If your tools match the defaults (GitHub storage, then either GitHub Pages, or Google Workspace + Slack + Vercel), the quickest path is to copy `reference-app/`, edit `lib/config.ts` and `TYPES`, and deploy using the steps in `reference-app/README.md`.
 
-1. console.cloud.google.com → a project in your organization → **Google Auth Platform** → **Audience: Internal**.
-2. **Clients → Create client → Web application**. Authorized redirect URI: `https://YOUR-SITE/api/login/callback`.
-3. Put the client ID and secret in the host's environment variables only.
+## Features
 
-## Slack bot (optional, after the site is deployed)
+- Month calendar: add, view, edit and delete activities; colored types; optional link per activity; back-to-back days shown as one bar; drag to move.
+- Repeats: every day, weekdays, chosen weekdays every 1–4 weeks, or monthly.
+- Ideas board: High / Medium / Low / To be sorted tiers with drag and drop; give an idea a date to put it on the calendar; clear an activity's date to send it back.
+- Chat bot: @-mention an idea, or tag the bot in a thread to capture every in-scope idea in the discussion; "add this as context for X" updates an existing card; it ignores other teams' topics.
+- Every change is attributed to the person who made it; the team sees each other's changes within a minute.
 
-Slack posts to `/api/slack`, which skips sign-in and checks Slack's signature instead.
-
-1. api.slack.com/apps → **Create New App → From an app manifest** → your workspace → paste `slack-app-manifest.yml` (with YOUR-SITE replaced) → Create → **Install to Workspace**.
-2. Copy the **Bot User OAuth Token** (`xoxb-…`) and the **Signing Secret** (Basic Information) into `SLACK_BOT_TOKEN` and `SLACK_SIGNING_SECRET`; redeploy.
-3. If the host has a login in front of the site (Vercel Deployment Protection), create a bypass secret for automation and set Slack's Request URL to `https://YOUR-SITE/api/slack?x-vercel-protection-bypass=<secret>` in Slack's Event Subscriptions. It must show **Verified**.
-4. `/invite @Team Calendar` in each channel it should listen to.
-
-The AI call is an OpenAI-compatible chat completion: Vercel AI Gateway by default (no key needed on Vercel), or any endpoint via `AI_GATEWAY_URL` + `AI_GATEWAY_API_KEY`, with `IDEA_MODEL` choosing the model. A guess costs a fraction of a cent.
-
-## Run and test locally
-
-```
-cp .env.example .env.local   # fill in; for a dry run point GITHUB_BRANCH at a scratch branch
-npm install
-npm run dev                  # no sign-in on localhost; SESSION_SECRET is still needed
-npm test                     # cadence, layout, moving, links, AI parsing and sign-in tests
-```
-
-`GITHUB_API_URL`, `SLACK_API_URL` and `AI_GATEWAY_URL` can point at local stand-in servers for end-to-end tests without touching real services.
+No company data, credentials or internal details are included: names, dates and ideas in tests and screenshots are made up.

@@ -4,11 +4,13 @@ The reference app is built in layers. The UI and the logic don't know which tool
 
 | Layer | Reference choice | Files to replace | Keep unchanged |
 |---|---|---|---|
-| Storage | GitHub repo (JSON files, one commit per change) | `lib/github.ts`, `lib/store.ts` | API routes, UI |
-| Sign-in | Google Workspace (OpenID Connect) | `lib/google.ts`, `app/api/login/*`, `app/login/page.tsx` | `lib/session.ts`, `proxy.ts` |
-| Chat bot | Slack Events API | `lib/slack.ts`, `app/api/slack/route.ts`, `slack-app-manifest.yml` | `lib/guess.ts` (except `slackToText`) |
+| Storage | GitHub repo (JSON files, one commit per change) | `lib/github.ts`, `lib/store.ts` (and their shared logic in `lib/github-core.ts`, `lib/store-core.ts`) | API routes, UI |
+| Sign-in | Google Workspace (OpenID Connect) | `lib/google.ts`, `app/api/login/*`, `app/login/page.server.tsx` | `lib/session.ts`, `proxy.server.ts` |
+| Chat bot | Slack Events API | `lib/slack.ts`, `app/api/slack/route.server.ts`, `slack-app-manifest.yml` | `lib/guess.ts` (except `slackToText`) |
 | AI | OpenAI-compatible chat completions via Vercel AI Gateway | `askModel` in `lib/slack.ts` | prompts and parsers in `lib/guess.ts` |
-| Hosting | Vercel | `vercel.json`, deployment steps in README | everything |
+| Hosting | Vercel (server) or GitHub Pages (static) | `vercel.json` or `.github/workflows/pages.yml`, deployment steps in README | everything |
+
+Server-only files are named `*.server.ts(x)`; the static build leaves them out (see `next.config.mjs`). The UI reaches storage through `lib/backend.ts`: `apiBackend` calls the API routes, `pagesBackend` (`lib/backend-pages.ts`) calls GitHub from the browser.
 | Branding | Acme sample | `lib/config.ts`, `TYPES` in `lib/events.ts`, colors and font in `app/globals.css` | everything |
 
 ---
@@ -40,12 +42,13 @@ Rules for any store: writes are attributed to `who`; concurrent writes don't ove
 
 ## Sign-in
 
-The rest of the app only needs `whoami()` (`lib/whoami.ts`), which returns the signed-in person's name or "", and `proxy.ts`, which sends signed-out people to `/login` and returns 401 from `/api/*`, except for the login and chat routes.
+The rest of the app only needs `whoami()` (`lib/whoami.ts`), which returns the signed-in person's name or "", and `proxy.server.ts`, which sends signed-out people to `/login` and returns 401 from `/api/*`, except for the login and chat routes.
 
 - **Google Workspace (reference):** an OAuth client of type "Internal" in Google Cloud; redirect URI `https://SITE/api/login/callback`. Check the token's `hd` claim against your domain (an email that merely ends in your domain proves nothing).
 - **Microsoft Entra ID:** an app registration that's single-tenant, using the OpenID Connect code flow at `login.microsoftonline.com/<tenant>/oauth2/v2.0/authorize`. Check `tid` (your tenant ID) instead of `hd`, and use the `name` claim.
 - **Okta / Auth0 / any OIDC provider:** the same flow with the issuer's endpoints. Check `iss`, `aud`, `nonce`, `exp`, and a group or domain claim.
 - **The host's own login** (Vercel Authentication, Cloudflare Access, an internal VPN): the app can trust a header the platform sets, for example Cloudflare's `Cf-Access-Authenticated-User-Email`, but only if every route sits behind that login.
+- **A GitHub token per editor (static hosting, used by the GitHub Pages build):** no server at all. Each editor pastes a GitHub token (fine-grained and limited to the data repo, or classic with `public_repo` for collaborators on a personal repo); GitHub's own permissions decide who can write, and the GitHub name labels changes. The token lives in that browser's `localStorage`, so use short-lived tokens. Viewing is open to anyone, because a static site can't hide a public repo's data.
 - **Shared team password + name field:** the simplest option. One `APP_PASSWORD` variable and a signed cookie holding the name. Fine for a small trusted team; anyone with the password can edit.
 
 Whatever you use, keep: a signed, http-only cookie; a session length you choose (the reference uses 7 days); and the chat route excluded from sign-in.
@@ -76,7 +79,8 @@ If the host puts a login in front of the whole site, the chat platform can't pas
 
 ## Hosting
 
-- **Vercel (reference):** set Root Directory to the app's folder; `vercel.json` skips builds for commits that don't touch it, but always builds a redeploy of the same commit. Environment variables only take effect after a redeploy. Production variables and protection bypass secrets need a team role above Developer.
+- **GitHub Pages (static, in the reference app):** `npm run build:pages` makes a static export; `.github/workflows/pages.yml` publishes it. There is no server, so sign-in is a GitHub token per editor, the data repo must be public, and there is no chat bot. Any other static host (Cloudflare Pages, Netlify static, S3) can serve the same `out/` folder; set `NEXT_PUBLIC_BASE_PATH` if the site isn't at the domain root. To keep the bot with a static site, host only `app/api/slack` on a small server or function.
+- **Vercel (reference for server hosting):** set Root Directory to the app's folder; `vercel.json` skips builds for commits that don't touch it, but always builds a redeploy of the same commit. Environment variables only take effect after a redeploy. Production variables and protection bypass secrets need a team role above Developer.
 - **Netlify / Cloudflare (OpenNext) / Azure Static Web Apps / AWS Amplify:** Next.js runs on all of them. Replace `after()` with the platform's background helper if it isn't supported, and move the `ignoreCommand` logic to the platform's build-skip setting.
 - **An internal server or container:** `next build && next start` behind the company proxy. The chat bot's endpoint must still be reachable from the chat platform's servers.
 

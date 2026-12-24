@@ -26,7 +26,7 @@ Ask the user these questions in one message, offering the reference app's choice
 5. **Where data is stored:** a GitHub repo (default; every change is a commit, no database to run), or a database they already use (Postgres/Supabase, Firestore, Airtable, Notion, Google Sheets, SharePoint…).
 6. **Chat bot:** Slack (default), Microsoft Teams, Google Chat, Discord, or none for now.
 7. **AI provider** for reading ideas from chat: any OpenAI-compatible endpoint (default: Vercel AI Gateway with a small fast model), Azure OpenAI, Anthropic, Google, or none (keyword rules only).
-8. **Hosting:** Vercel (default), Netlify, Cloudflare, Azure, AWS, or an internal server. Should the site be reachable only from inside the company?
+8. **Hosting:** Vercel (default), GitHub Pages (static: free and no server, but the calendar is public, editors sign in with a GitHub token, and there is no chat bot), Netlify, Cloudflare, Azure, AWS, or an internal server. Should the site be reachable only from inside the company?
 9. **Branding:** brand colors and font, or keep the reference look.
 
 ## Step 2: plan, then build in this order

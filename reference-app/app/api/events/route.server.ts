@@ -6,7 +6,7 @@ import { whoami } from "@/lib/whoami";
 export const dynamic = "force-dynamic";
 
 const fail = (e: unknown, status = 500) => NextResponse.json({ error: e instanceof Error ? e.message : String(e) }, { status });
-const signedOut = () => fail("Sign in again.", 401); // proxy.ts already checks; this holds if a route ever slips past it
+const signedOut = () => fail("Sign in again.", 401); // proxy.server.ts already checks; this holds if a route ever slips past it
 
 export async function GET() {
   if (!(await whoami())) return signedOut();

@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { MAX_DESC, type Activity, type Idea, type Rep, type Source, type Tier, DAYS, TIERS, TYPES, cadText, countRuns, dateKey, fmtDate, moveActivity, normalizeUrl, parseDate, shortUrl, typeColor, weekBars } from "@/lib/events";
 import IdeasBoard from "./IdeasBoard";
 import { BRAND_LINE } from "@/lib/config";
+import { apiBackend, SignedOut, type Backend, type Saved } from "@/lib/backend";
 
 type Kind = "event" | "idea";
 type Form = {
@@ -28,7 +29,22 @@ function SourceLine({ s }: { s?: Source }) {
   );
 }
 
-export default function Calendar({ who, initial, initialIdeas, loadFailed }: { who: string; initial: Activity[]; initialIdeas: Idea[]; loadFailed: boolean }) {
+/** How signing in and out works on this host. The default is the server's Google sign-in. */
+export type Auth = {
+  /** Set where people can look without signing in (GitHub Pages): called when someone not signed in tries to change something. */
+  signIn?: () => void;
+  signOut: () => void;
+  /** The sign-in stopped working in the middle of something (expired session, revoked token). */
+  expired: () => void;
+};
+const serverAuth: Auth = {
+  signOut: async () => { await fetch("/api/login", { method: "DELETE" }); location.href = "/login"; },
+  expired: () => { location.href = "/login"; },
+};
+
+export default function Calendar({ who, initial, initialIdeas, loadFailed, backend = apiBackend, auth = serverAuth }: {
+  who: string; initial: Activity[]; initialIdeas: Idea[]; loadFailed: boolean; backend?: Backend; auth?: Auth;
+}) {
   const today = new Date();
   const [view, setView] = useState<"calendar" | "ideas">("calendar");
   const [ym, setYm] = useState({ y: today.getFullYear(), m: today.getMonth() });
@@ -68,36 +84,35 @@ export default function Calendar({ who, initial, initialIdeas, loadFailed }: { w
   const refresh = useCallback(async () => {
     if (busy.current) return;
     try {
-      const [a, b] = await Promise.all([fetch("/api/events", { cache: "no-store" }), fetch("/api/ideas", { cache: "no-store" })]);
-      if (a.status === 401 || b.status === 401) { location.href = "/login"; return; }
-      const [ja, jb] = await Promise.all([a.json(), b.json()]);
-      if (!a.ok || !b.ok) throw new Error(ja.error || jb.error);
+      const d = await backend.load();
       if (busy.current) return;
-      setItems(ja.activities); setIdeas(jb.ideas); setNote({ text: "" });
-    } catch {
+      setItems(d.activities); setIdeas(d.ideas); setNote({ text: "" });
+    } catch (e) {
+      if (e instanceof SignedOut) return auth.expired();
       setNote({ text: "Couldn't reach GitHub just now. Showing what was loaded last.", bad: true });
     }
-  }, []);
+  }, [backend, auth]);
   useEffect(() => {
     const t = setInterval(() => { if (!document.hidden) refresh(); }, POLL_MS);
     const onVis = () => { if (!document.hidden) refresh(); };
     document.addEventListener("visibilitychange", onVis);
     return () => { clearInterval(t); document.removeEventListener("visibilitychange", onVis); };
   }, [refresh]);
+  // Signing in or out switches between the public copy and the live one, so load again.
+  const firstWho = useRef(who);
+  useEffect(() => { if (firstWho.current !== who) { firstWho.current = who; refresh(); } }, [who, refresh]);
 
-  /** Call the API; on success apply whatever lists it returns. */
-  async function call(url: string, method: "POST" | "DELETE", body?: unknown): Promise<Record<string, unknown> | null> {
+  /** Save through the backend; on success apply whatever lists it returns. */
+  async function call(what: () => Promise<Saved>): Promise<Saved | null> {
     setSaving(true); setErr(""); busy.current = true;
     try {
-      const r = await fetch(url, { method, headers: body ? { "Content-Type": "application/json" } : undefined, body: body ? JSON.stringify(body) : undefined });
-      if (r.status === 401) { location.href = "/login"; return null; }
-      const j = await r.json().catch(() => ({}));
-      if (!r.ok) { setErr("Couldn't save: " + (j.error || "try again.")); return null; }
+      const j = await what();
       if (j.activities) setItems(j.activities);
       if (j.ideas) setIdeas(j.ideas);
       return j;
-    } catch {
-      setErr("Couldn't save: check your connection and try again.");
+    } catch (e) {
+      if (e instanceof SignedOut) { auth.expired(); return null; }
+      setErr("Couldn't save: " + (e instanceof TypeError || !(e instanceof Error) ? "check your connection and try again." : e.message || "try again."));
       return null;
     } finally {
       setSaving(false); busy.current = false;
@@ -114,7 +129,8 @@ export default function Calendar({ who, initial, initialIdeas, loadFailed }: { w
   useEffect(() => { if (mode === "form") titleInput.current?.focus(); }, [mode, form?.id]);
 
   const close = () => { setMode("none"); setViewId(null); setForm(null); setTypeOpen(false); setArmedDelete(false); };
-  const startForm = (f: Form) => { setForm(f); setErr(""); setArmedDelete(false); setTypeOpen(false); setViewId(null); setMode("form"); };
+  const canEdit = !!who;
+  const startForm = (f: Form) => { if (!canEdit) return auth.signIn?.(); setForm(f); setErr(""); setArmedDelete(false); setTypeOpen(false); setViewId(null); setMode("form"); };
 
   const blank = (kind: Kind, date: string): Form => ({
     kind, id: uid(), isNew: true, title: "", desc: "", type: TYPES[0].name, start: date, end: date, url: "",
@@ -151,17 +167,17 @@ export default function Calendar({ who, initial, initialIdeas, loadFailed }: { w
 
     if (!isIdea && !form.start) {
       // No start date: the activity goes back to Ideas → To be sorted (Delete removes it for good).
-      if (await call("/api/ideas", "POST", { ...base, tier: "sort", order: Date.now() })) {
+      if (await call(() => backend.saveIdea({ ...base, tier: "sort", order: Date.now() }))) {
         close();
         setNote({ text: `“${title}” moved to Ideas, in To be sorted.` });
       }
       return;
     }
     if (!isIdea) {
-      if (await call("/api/events", "POST", base)) { if (form.isNew) close(); else openDetails(form.id); }
+      if (await call(() => backend.saveActivity(base))) { if (form.isNew) close(); else openDetails(form.id); }
       return;
     }
-    const j = await call("/api/ideas", "POST", { ...base, tier: form.tier, order: form.order });
+    const j = await call(() => backend.saveIdea({ ...base, tier: form.tier, order: form.order }));
     if (!j) return;
     close();
     if (j.scheduled) {
@@ -173,14 +189,15 @@ export default function Calendar({ who, initial, initialIdeas, loadFailed }: { w
   async function del() {
     if (!form) return;
     if (!armedDelete) { setArmedDelete(true); setTimeout(() => setArmedDelete(false), 4000); return; }
-    const url = (form.kind === "idea" ? "/api/ideas" : "/api/events") + "?id=" + encodeURIComponent(form.id);
-    if (await call(url, "DELETE")) close();
+    const { kind, id } = form;
+    if (await call(() => (kind === "idea" ? backend.deleteIdea(id) : backend.deleteActivity(id)))) close();
   }
   async function moveIdea(id: string, tier: Tier, order: number) {
     const i = ideas.find((x) => x.id === id);
     if (!i) return;
+    if (!canEdit) return auth.signIn?.();
     setIdeas((list) => list.map((x) => (x.id === id ? { ...x, tier, order } : x))); // show the move right away
-    if (!(await call("/api/ideas", "POST", { ...i, tier, order }))) {
+    if (!(await call(() => backend.saveIdea({ ...i, tier, order })))) {
       setNote({ text: "Couldn't move that idea. Reload and try again.", bad: true });
     }
   }
@@ -240,7 +257,7 @@ export default function Calendar({ who, initial, initialIdeas, loadFailed }: { w
     const m = moveActivity(a, d.grabbed, target);
     if (m === a) return;
     setItems((list) => list.map((x) => (x.id === a.id ? m : x))); // show the move right away
-    const saved = await call("/api/events", "POST", { id: m.id, title: m.title, desc: m.desc, type: m.type, start: m.start, end: m.end, rep: m.rep, url: m.url });
+    const saved = await call(() => backend.saveActivity({ id: m.id, title: m.title, desc: m.desc, type: m.type, start: m.start, end: m.end, rep: m.rep, url: m.url }));
     if (saved) setNote({ text: `Moved “${a.title}” to ${fmtDate(m.start)}${m.end !== m.start ? " – " + fmtDate(m.end) : ""}.` });
     else {
       setItems((list) => list.map((x) => (x.id === a.id ? a : x)));
@@ -292,7 +309,6 @@ export default function Calendar({ who, initial, initialIdeas, loadFailed }: { w
   const viewing = viewId ? items.find((x) => x.id === viewId) : undefined;
 
   const addFromButton = () => startForm(blank("event", today.getFullYear() === ym.y && today.getMonth() === ym.m ? todayKey : dateKey(new Date(ym.y, ym.m, 1))));
-  const signOut = async () => { await fetch("/api/login", { method: "DELETE" }); location.href = "/login"; };
 
   const isIdea = form?.kind === "idea";
   const runs = form ? countRuns({ start: form.start, end: form.end || form.start, rep: formRep(form) }) : 0;
@@ -310,7 +326,9 @@ export default function Calendar({ who, initial, initialIdeas, loadFailed }: { w
             </nav>
           </div>
           <div className="nav">
-            <span className="who">{who} <button type="button" className="linkbtn" onClick={signOut}>Sign out</button></span>
+            {canEdit
+              ? <span className="who">{who} <button type="button" className="linkbtn" onClick={auth.signOut}>Sign out</button></span>
+              : auth.signIn && <span className="who">View only <button type="button" className="linkbtn" onClick={auth.signIn}>Sign in to edit</button></span>}
             {cal ? (
               <>
                 <button type="button" onClick={goToday}>Today</button>
@@ -345,7 +363,7 @@ export default function Calendar({ who, initial, initialIdeas, loadFailed }: { w
                   onDragOver={(e) => overWeek(e, w.days)} onDrop={(e) => dropOnWeek(e, w.days)}>
                   {w.days.map(({ d, k, out }, i) => (
                     <div key={k} className={"day" + (out ? " out" : "") + (k === todayKey ? " now" : "") + (dropRange && dropRange.start <= k && k <= dropRange.end ? " drop" : "")} style={{ gridColumn: i + 1 }}
-                      role="button" tabIndex={0} aria-label={"Add activity on " + fmtDate(k)}
+                      role="button" tabIndex={0} aria-label={(canEdit ? "Add activity on " : "Sign in to add an activity on ") + fmtDate(k)}
                       onClick={() => startForm(blank("event", k))}
                       onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); startForm(blank("event", k)); } }}>
                       <span className="num">{d.getDate()}</span>
@@ -355,7 +373,7 @@ export default function Calendar({ who, initial, initialIdeas, loadFailed }: { w
                     const e = b.item;
                     const allOut = w.days.slice(b.start, b.start + b.span).every((x) => x.out);
                     return (
-                      <button key={e.id + "-" + b.start} type="button" draggable
+                      <button key={e.id + "-" + b.start} type="button" draggable={canEdit}
                         onDragStart={(ev) => startDrag(ev, e.id, w.days[b.start].k, b.span)} onDragEnd={endDrag}
                         className={"ev" + (e.rep ? " on" : "") + (b.fromPrev ? " l" : "") + (b.toNext ? " r" : "") + (allOut ? " out" : "") + (dragId === e.id ? " dragging" : "")}
                         style={{ background: typeColor(e.type), gridColumn: `${b.start + 1} / span ${b.span}`, gridRow: b.lane + 2 }}
@@ -369,12 +387,13 @@ export default function Calendar({ who, initial, initialIdeas, loadFailed }: { w
           </div>
           <div className="key">{TYPES.map((t) => <span key={t.name}><i style={{ background: t.color }} />{t.name}</span>)}</div>
           <p className={"note" + (note.bad ? " bad" : "")}>
-            {note.text || (items.length ? "Shared with the team. Every change is saved to GitHub with your name." : "No activities yet. Click any day to add the first one.")}
+            {note.text || (!canEdit ? (items.length ? "You're viewing the team's calendar. Sign in to add or change activities." : "No activities yet. Sign in to add the first one.")
+              : items.length ? "Shared with the team. Every change is saved to GitHub with your name." : "No activities yet. Click any day to add the first one.")}
           </p>
         </main>
       ) : (
         <main>
-          <IdeasBoard ideas={ideas} onOpen={openIdea} onMove={moveIdea} />
+          <IdeasBoard ideas={ideas} onOpen={openIdea} onMove={moveIdea} canEdit={canEdit} />
           {note.bad && <p className="note bad">{note.text}</p>}
         </main>
       )}

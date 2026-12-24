@@ -103,7 +103,7 @@ The cadence panel shows a live summary, for example "Every week on Tue, Thu — 
 
 ---
 
-## 5. Chat bot (optional) [`lib/slack.ts`, `lib/guess.ts`, `app/api/slack/route.ts`]
+## 5. Chat bot (optional) [`lib/slack.ts`, `lib/guess.ts`, `app/api/slack/route.server.ts`]
 
 ### Hearing mentions
 - The bot hears only @-mentions in channels it has been invited to. The endpoint must verify the platform's request signature (and reject requests older than 5 minutes), answer the platform within its deadline (Slack: 3 s), and do the work in the background.
@@ -139,6 +139,7 @@ Log one count-only line per run (messages read, characters, ideas found, model o
 
 - Every page and API route requires sign-in, except the sign-in routes and the chat endpoint (which checks signatures instead).
 - Reference app: "Sign in with Google", limited to one Google Workspace (checked with the token's `hd` claim, not the email suffix). The person's Google name labels their changes. Sessions last 7 days in a signed, http-only cookie; changing the signing secret signs everyone out. The local dev server skips sign-in; a built app never does.
+- On a static host with no server (GitHub Pages), viewing needs no sign-in and the page is read-only until someone signs in with a GitHub token that can write to the data repo. Their GitHub name labels their changes. Signed-out visitors see **View only · Sign in to edit**; clicking a day, **+ Add**, **Edit** or dragging asks them to sign in. The chat bot isn't available there.
 - A simpler option for small teams is a shared team password plus a name field ("Not an account: it just labels the changes you make"), with a long-lived cookie renewed on each visit (browsers cap cookies at 400 days).
 
 ---

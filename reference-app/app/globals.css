@@ -139,3 +139,7 @@ textarea{min-height:96px;resize:vertical}
 .dlink{margin:0;display:flex;gap:10px;align-items:baseline;font-size:15px;min-width:0}
 .dlink span{color:var(--mute);font-size:14px;flex:none}
 .dlink a{color:var(--ink);font-weight:600;overflow-wrap:anywhere}
+
+/* sign-in with a GitHub token (GitHub Pages build) */
+.steps{margin:0;padding-left:20px;font-size:14px;display:grid;gap:6px}
+.steps a,.hint a{color:inherit}

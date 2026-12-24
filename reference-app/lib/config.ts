@@ -10,7 +10,11 @@ export const BOT_NAME = "Team Calendar";
 /** One line the AI reads to understand who's posting ideas. */
 export const COMPANY_DESCRIPTION = "Acme (a B2B software company)";
 /** Folder in the data repo that holds events.json and ideas.json. */
-export const DATA_DIR = process.env.DATA_DIR || "calendar-data";
+// NEXT_PUBLIC_DATA_DIR is the same setting for the GitHub Pages build, where the browser reads it.
+export const DATA_DIR = process.env.NEXT_PUBLIC_DATA_DIR || process.env.DATA_DIR || "calendar-data";
+
+/** True in the GitHub Pages build (`npm run build:pages`): a static site with no server, so no Google sign-in and no chat bot. */
+export const STATIC_SITE = process.env.NEXT_PUBLIC_HOSTING === "pages";
 
 /** How the bot names the ideas it looks for, in "I didn't find a ___ idea in this thread". */
 export const IDEA_KIND = "marketing, GTM or biz-dev";
