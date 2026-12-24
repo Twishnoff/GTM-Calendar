@@ -1,0 +1,61 @@
+# Builds reference-app as a static site and publishes it on GitHub Pages.
+# One-time setup: repo Settings → Pages → Build and deployment → Source: "GitHub Actions".
+# Optional repo variables (Settings → Secrets and variables → Actions → Variables):
+#   DATA_REPO    owner/name of the repo that stores the calendar data (default: this repo; it must be public)
+#   DATA_BRANCH  branch the data is committed to (default: main)
+#   DATA_DIR     folder for events.json and ideas.json (default: calendar-data)
+name: Deploy to GitHub Pages
+
+on:
+  push:
+    branches: [main]
+    # Saving in the calendar commits to calendar-data/. Those commits don't change the site, so don't rebuild for them.
+    paths-ignore: ["calendar-data/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: reference-app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: reference-app/package-lock.json
+      - id: pages
+        uses: actions/configure-pages@v5
+      - run: npm ci
+      - run: npm test
+      - run: npm run build:pages
+        env:
+          # "/REPO" for https://USER.github.io/REPO, empty for a custom domain or a USER.github.io repo.
+          NEXT_PUBLIC_BASE_PATH: ${{ steps.pages.outputs.base_path }}
+          NEXT_PUBLIC_DATA_REPO: ${{ vars.DATA_REPO || github.repository }}
+          NEXT_PUBLIC_DATA_BRANCH: ${{ vars.DATA_BRANCH || 'main' }}
+          NEXT_PUBLIC_DATA_DIR: ${{ vars.DATA_DIR || 'calendar-data' }}
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: reference-app/out
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5
